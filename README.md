@@ -42,7 +42,7 @@ Riwayat dan resume dikelola OpenCode. Catatan baru ditulis ke folder bila Anda m
 | Jika Anda ingin… | Contoh yang diketik di OpenCode |
 |---|---|
 | Meminta saran urutan tiket | `@ticket-orchestrator Urutkan tiket A dan B; beri saran saja.` Anda mendapat rencana di chat. Pemilihan model pekerja tidak mengganti model percakapan atau memulai pekerja. |
-| Menjalankan tiket yang sudah disetujui | `@ticket-runner Jalankan tiket A sesuai ruang lingkup yang disetujui. B menunggu sampai hasil A teruji di proyek pemakainya.` |
+| Menjalankan proses latar belakang atau subagen di terminal persisten | `@herdr-core Jalankan server dev di terminal latar belakang dan beri tahu saya bila ada galat.` Sarana netral lewat `hc`; tidak bergantung pada workflow proyek. Anda tetap memilih cara kerja dan skill implementasi untuk proyek Anda. |
 | Memeriksa kesiapan rilis | `@deploy Periksa kesiapan staging dari runbook privat ~/panduan/rilis.md; cukup rencana lokal.` Ganti path contoh dengan runbook Anda. Membaca server, merilis, dan menjalankan migrasi memerlukan persetujuan sesuai target dan dampaknya. |
 | Mengaudit tanpa mengedit | `/codebase-audit Telusuri pemanggil komponen pembayaran` atau `/modern-web-audit Periksa fokus dialog konfirmasi`. Untuk pencarian dan pengambilan panduan Modern Web lewat CLI lokal, sediakan **Node.js 22 atau lebih baru**. Perintah audit memindahkan sesi ke agen `audit-only` yang hanya membaca; untuk melanjutkan dengan perubahan, pilih agen lain, misalnya Build. |
 | Memperbaiki panduan proyek | `/project-agents Usulkan tambahan perintah tes untuk AGENTS.md`. Tinjau diff di chat; penerapan adalah langkah terpisah. `/init` bawaan tetap tersedia. |

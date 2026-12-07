@@ -29,7 +29,23 @@
   "plugins": [
     {
       "package": "@plannotator/opencode@0.29.19",
-      "options": { "workflow": "plan-agent" }
+      "options": {
+        "workflow": "plan-agent",
+        "planningAgents": ["planner"]
+      }
     }
-  ]
+  ],
+  "agents": {
+    "plan": {
+      "disabled": true
+    },
+    "planner": {
+      "description": "Perencana arsitektur dan tugas sebelum implementasi dengan tinjauan visual Plannotator.",
+      "mode": "primary",
+      "system": "Diskusikan rencana langsung dalam percakapan. Jangan mengedit berkas kode proyek atau memulai implementasi. Gunakan alat submit_plan untuk membuka tinjauan rencana visual di peramban bagi pengguna saat rencana sudah matang. Tetap dalam mode perencanaan sampai pengguna berganti agen.",
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" }
+      ]
+    }
+  }
 }
