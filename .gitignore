@@ -1,0 +1,14 @@
+# OpenCode's private service configuration, including channel and atomic-write files.
+/service.json
+/service-*.json
+/service.json.*.tmp
+/service-*.json.*.tmp
+
+# Local UI settings and keybindings
+/cli.json
+
+__pycache__/
+*.py[cod]
+
+# Level chosen with /ponytail, kept beside the config by the Ponytail plugin.
+/.ponytail-active

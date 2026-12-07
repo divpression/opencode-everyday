@@ -1,0 +1,6 @@
+{
+  "env": {
+    "TE_MICROSKILLS": "envfacts",
+    "TE_LOOPGUARD": "off"
+  }
+}
