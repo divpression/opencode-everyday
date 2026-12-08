@@ -1,69 +1,138 @@
-# Setup OpenCode untuk kerja dan nonkerja
+# opencode-everyday
 
-[AGENTS.md](AGENTS.md) adalah panduan global untuk AI. Anda bisa memakai folder mana pun untuk mengobrol, belajar, atau mengerjakan proyek. Bahasa percakapan bawaan adalah Bahasa Indonesia; instruksi untuk AI ditulis dalam bahasa Inggris.
+Instruksi tingkat pengguna, panduan agen, perintah, skill, plugin, dan deklarasi MCP untuk OpenCode V2. Repositori ini menyediakan lingkungan terstruktur untuk alur kerja rekayasa perangkat lunak harian, eksplorasi kode, dan manajemen tugas.
 
-## Instalasi baru
+Lima komponen utama mengendalikan perilaku agen, batasan keamanan, dan alur eksekusi:
 
-Untuk mulai berbicara, cukup [OpenCode V2](https://opencode.ai/docs/) dan akses ke satu model dengan akun Anda. Jika penyedia memerlukan login, buka `/connect` dan ikuti [petunjuk penyedia](https://opencode.ai/docs/providers). Anda tetap memilih model dan tingkat penalaran; paket ini tidak menetapkan model, agen bawaan, atau batas konteks. Keempat MCP bukan syarat untuk mengobrol.
+- [AGENTS.md](AGENTS.md) menetapkan batas wewenang teknis, kepemilikan keputusan oleh manusia, aturan mode perencanaan (*planning mode*), batasan penambahan dependensi, dan komunikasi bilingual.
+- [opencode.json](opencode.json) mengatur deklarasi server MCP, plugin Plannotator, serta konfigurasi agen `planner` primer dengan pembatasan izin baca-saja (*read-only*).
+- `plugins/` memuat plugin lokal yang dimuat otomatis oleh OpenCode: audit baca-saja, Ponytail (*minimal-diff*), dan TokenEconomizer (arsip sesi dan fakta lokal).
+- `skills/` menyediakan katalog skill untuk orkestrasi tiket, terminal persisten Herdr, graf kode, ekstensi Chrome, panduan web modern, dan manajemen rilis/deploy.
+- [ADOPSI.md](ADOPSI.md) dan [adopsi.py](adopsi.py) menyediakan utilitas perbandingan dan adopsi selektif berbasis pertukaran inode atomik di Linux untuk instalasi lama tanpa menimpa konfigurasi privat.
 
-Pada Linux dengan **tujuan yang belum ada**, klon repositori ini:
+## Keamanan dan batasan wewenang
+
+Sesuai panduan di `AGENTS.md`:
+- Persetujuan eksplisit berlingkup (*scoped approval*) diwajibkan sebelum melakukan commit lokal (di luar rencana yang telah disetujui), push Git, mutasi issue atau PR, rilis/deploy, migrasi basis data produksi, operasi data yang destruktif, atau tindakan yang menimbulkan biaya tambahan.
+- Berkas rahasia, kredensial, token, berkas `.env`, dan kunci SSH tidak boleh dihapus atau ditimpa.
+- Uji coba dibatasi maksimal 2 pekerja tes lokal konkuren across proses induk dan pekerja.
+- Pada mode perencanaan (*planning mode*), agen perencana tidak diizinkan menyunting berkas, menulis berkas, atau menjalankan perintah shell. Seluruh rencana diajukan ke Plannotator untuk ditinjau oleh pengguna.
+
+## Perintah
+
+Plugin lokal di repositori ini mendaftarkan perintah slash berikut:
+
+### `/codebase-audit [target]`
+Menjalankan audit struktural arsitektur dan grafik pemanggilan secara baca-saja pada proyek atau target direktori tertentu.
+- Memanfaatkan `codebase-memory` (atau fallback pencarian kode lokal) untuk menelusuri hierarki panggilan (*call graph*) dan referensi simbol.
+- Mengidentifikasi *shallow modules* (pembungkus tipis yang menambah kompleksitas navigasi tanpa menyederhanakan kode pemanggil).
+- Menandai duplikasi komponen antarmuka pengguna (UI) dan utilitas fungsi yang disalin antar-modul.
+- Mengelompokkan temuan berdasarkan tingkat prioritas (Tinggi, Sedang, Rendah) disertai lokasi konkret dan rekomendasi solusi minimal.
+
+### `/modern-web-audit [target]`
+Mengaudit kode antarmuka klien (HTML, CSS, dan JavaScript) menggunakan korpus lokal Google Chrome Modern Web Guidance.
+- Memeriksa skrip modal/dialog khusus terhadap kapabilitas bawaan web seperti elemen native `<dialog>` dan Popover API.
+- Memeriksa peretasan tata letak terhadap CSS modern (Subgrid, Container Queries `@container`, `:has()`, dan `light-dark()`).
+- Memeriksa validasi form kustom terhadap `:user-invalid` dan kontrol form native.
+- Berjalan sepenuhnya secara lokal dengan `DISABLE_TELEMETRY=1` dan tidak mengubah berkas proyek selama audit.
+
+### `/project-agents [lingkup]`
+Menelaah konfigurasi proyek, manifest dependensi, dan perintah aktif, lalu menyusun usulan penambahan instruksi ke `AGENTS.md` proyek.
+- Mempertahankan bagian yang dikelola alat eksternal atau workflow Matt Pocock (`## Agent skills`, `Issue tracker`, `Domain docs`).
+- Menampilkan usulan diff di jendela obrolan; penerapan berkas ke disk merupakan langkah terpisah yang memerlukan persetujuan.
+
+### `/ponytail [level]`
+Mengatur mode rekayasa minimalis (lazy senior dev) untuk menghasilkan perubahan kode paling ringkas yang menyelesaikan masalah secara tuntas.
+- Pilihan level: `lite`, `full` (bawaan), `ultra`, `off`, atau `status` untuk melihat level aktif.
+- Pilihan disimpan di berkas `.ponytail-active` pada direktori konfigurasi (diabaikan oleh Git).
+- Menyediakan perintah pendukung:
+  - `/ponytail-audit`: Audit kualitas minimal-diff pada repositori atau folder.
+  - `/ponytail-debt`: Menelusuri komentar jalan pintas teknis (`shortcut:` atau `ponytail:`).
+  - `/ponytail-review`: Meninjau diff atau berkas terpilih dengan lensa minimal-diff.
+  - `/ponytail-help`: Menampilkan referensi perintah dan level mode Ponytail.
+  - `/ponytail-gain`: Menampilkan ringkasan tolak ukur publik Ponytail.
+
+## Agen dan alur perencanaan
+
+Konfigurasi di `opencode.json` menyelaraskan alur kerja perencanaan terstruktur dengan tinjauan visual browser melalui [@plannotator/opencode](https://github.com/backnotprop/plannotator):
+
+1. **Agen `plan` bawaan dinonaktifkan** (`disabled: true`).
+2. **Agen `planner` primer** disetel dengan izin baca-saja ketat (`edit: deny`, `write: deny`, `shell: deny`). Agen ini bertugas membaca, meneliti kode, berdiskusi, dan menyusun rencana tindakan.
+3. Saat rencana sudah matang, agen memanggil `submit_plan` untuk membuka tinjauan rencana visual di peramban pengguna.
+4. Setelah pengguna menyetujui rencana (*Approve*), Plannotator secara otomatis mengoper kendali sesi ke agen pelaksana (*build agent*) untuk langsung mengeksekusi implementasi sesuai cakupan rencana yang telah disepakati.
+
+## Alur kerja tiket dan proses latar belakang
+
+Repositori ini mendukung koordinasi tugas berjenjang:
+
+- **Perencanaan Roadmap (`@ticket-orchestrator`)**: Menelaah tiket proyek, mengurai urutan ketergantungan antar-tugas, mengklasifikasikan kompleksitas tugas (L1 hingga L4) untuk alokasi model pekerja yang tepat dan hemat biaya, serta menyusun berkas roadmap eksekusi di `.ai/`.
+- **Terminal Persisten & Subagen (`@herdr-core`)**: Mengelola subagen atau proses latar belakang jangka panjang (seperti dev server atau tes berdurasi lama) di jendela terminal persisten melalui CLI `hc` ([Herdr Core](https://herdr.dev)), menjaga proses tetap berjalan tanpa bergantung pada tmux manual atau perintah `&`.
+
+## Katalog skill
+
+| Skill | Tujuan | Rujukan / Alat Utama |
+| :--- | :--- | :--- |
+| `ticket-orchestrator` | Perencanaan urutan tiket, model pekerja, dan roadmap | Menghasilkan berkas roadmap di direktori `.ai/` |
+| `herdr-core` | Eksekusi proses latar belakang dan subagen di terminal persisten | CLI `hc`, mendeteksi lingkungan `$HC_TERMINAL_ID` |
+| `codebase-memory` | Penelusuran graf kode untuk analisis dampak perubahan (*blast radius*) | Pemanggilan inbound/outbound, `trace_path`, kueri Cypher via `codebase-memory-mcp` |
+| `chrome-extensions` | Rekayasa ekstensi Chrome Manifest V3 dan kesiapan Web Store | Validasi izin, CSP sandbox, template persiapan listing toko |
+| `modern-web-guidance` | Panduan kapabilitas platform web modern (HTML, CSS, JS, PWA) | Skrip lokal `modern-web.mjs`, `search.mjs`, `legacy-scan.mjs` |
+| `deploy` | Manajemen rilis pementasan (*staging*) dan produksi | Runbook privat pemilik, verifikasi pre-flight, dan prosedur rollback |
+| `project-agents` | Pengelola instruksi repositori aditif untuk `AGENTS.md` | Disediakan oleh plugin `audit-only` |
+| `ponytail` & varian | Prinsip minimal-diff dan buku besar hutang teknis | Disediakan oleh plugin `ponytail`, melacak tag `shortcut:` |
+
+## Plugin dan data yang tersimpan
+
+- **[Ponytail](plugins/ponytail/README.md)**: Ditemukan otomatis dari folder `plugins/`. Pilihan level disimpan di `.ponytail-active` di direktori konfigurasi.
+- **[TokenEconomizer](plugins/tokeneconomizer/README.md)**: Ditemukan otomatis dari folder `plugins/`. Memerlukan Python 3.10+ di `PATH` sistem. Nilai bawaan untuk OpenCode adalah `microskills=envfacts` dan `loopguard=off` agar fakta lokal tersedia tanpa memanggil model pembantu eksternal. Arsip jejak per sesi disimpan di `${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}/opencode-sessions/`, sedangkan status per repositori disimpan di `repos/`.
+- **[@plannotator/opencode 0.29.19](https://github.com/backnotprop/plannotator/releases/tag/v0.29.19)**: Dideklarasikan di `opencode.json`. Berkas rencana yang disetujui disimpan secara lokal di `~/.plannotator/plans/`. Fitur CLI tambahan (`/plannotator-*`) memerlukan executable `plannotator` terpasang di sistem.
+
+## Prasyarat empat MCP
+
+Server MCP dikonfigurasi di `opencode.json`. Keempat MCP ini merupakan sarana bantu fungsional dan bukan syarat wajib untuk percakapan dasar:
+
+| Layanan MCP | Tipe | Prasyarat & Autentikasi |
+| :--- | :--- | :--- |
+| **GitHub** | Remote | Endpoint resmi GitHub Copilot MCP (`https://api.githubcopilot.com/mcp/`). Memerlukan Personal Access Token Anda melalui variabel lingkungan `GITHUB_PERSONAL_ACCESS_TOKEN`. |
+| **Context7** | Remote | Endpoint OAuth Context7 (`https://mcp.context7.com/mcp/oauth`). Autentikasi dilakukan melalui perintah `/mcps` di OpenCode. |
+| **Codebase Memory** | Local | Memerlukan biner sistem [`codebase-memory-mcp`](https://github.com/DeusData/codebase-memory-mcp) di `PATH`. Proyek target harus diindeks sebelum penelusuran simbol graf dapat dilakukan. |
+| **Playwright** | Local | Dijalankan via `npx -y @playwright/mcp@0.0.86 --browser chromium --headless --isolated`. Memerlukan Node.js 20+, `npx`, dan Chromium beserta pustaka pendukung Linux. |
+
+Status koneksi MCP dapat diperiksa per lokasi kerja menggunakan perintah `/mcps` atau `opencode mcp list`.
+
+## Instalasi
+
+### 1. Instalasi baru (klon bersih)
+Jika Anda belum memiliki direktori konfigurasi OpenCode di Linux:
 
 ```sh
 tujuan="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
 if [ ! -e "$tujuan" ] && [ ! -L "$tujuan" ]; then
   git clone https://github.com/divpression/opencode-everyday.git "$tujuan"
 else
-  echo 'Direktori sudah ada; ikuti panduan adopsi instalasi lama.'
+  echo 'Direktori sudah ada; gunakan panduan adopsi instalasi lama.'
 fi
 ```
 
-Akar distribusi adalah direktori yang berisi README ini, [opencode.json](opencode.json), `AGENTS.md`, `plugins/` dan `skills/` berdampingan. Pada klon distribusi yang benar, semuanya langsung berada di direktori konfigurasi. Tidak ada wizard atau pemasangan OMP/Pi. Saat pertama kali layanan berjalan, OpenCode membuat `service.json` privat untuk autentikasi. Berkas itu dan varian nama layanan diabaikan oleh Git. [Contoh dua setelan TE](service.example.json) hanya untuk rujukan instalasi lama; biarkan berkas layanan dibuat sendiri. Periksa versi dengan `opencode --version` dan lokasi dengan `opencode debug paths config`.
+Setelah klon selesai, buka terminal dan jalankan `opencode`. Saat pertama kali dijalankan, OpenCode akan membuat berkas autentikasi privat `service.json` secara otomatis (diabaikan oleh Git).
 
-**Sudah menggunakan OpenCode?** Ambil distribusi di folder terpisah dan ikuti [Adopsi instalasi lama](ADOPSI.md). Anda dapat melihat perbedaan tanpa menampilkan nilai privat, mengambil satu bagian, atau membatalkan semuanya.
-
-## Memulai dan melanjutkan percakapan
-
-Buka terminal di folder pilihan, lalu jalankan `opencode`. Anda bisa langsung berbicara tanpa mendaftarkan folder atau memilih kategori kerja/belajar. Untuk mengirim satu pesan dari terminal, contohnya:
+### 2. Mengadopsi ke instalasi OpenCode yang sudah berjalan
+Jika Anda sudah memiliki instalasi OpenCode aktif, klon repositori ini ke folder terpisah dan gunakan utilitas perbandingan atomik kami:
 
 ```sh
-opencode run "Bantu saya memahami mengapa langit tampak biru."
+# Jalankan dari akar folder klon distribusi
+aktif="${XDG_CONFIG_HOME:-$HOME/.config}/opencode"
+python3 -IB adopsi.py "$aktif/opencode.json"
 ```
 
-Untuk kembali ke percakapan tertentu, lihat ID-nya dengan `opencode session list`, lalu buka dengan `opencode --session ID_SESI`. Ganti `ID_SESI` dengan ID yang Anda pilih. Jika ingin langsung mengirim pesan ke sesi tersebut:
+Ikuti panduan lengkap di [ADOPSI.md](ADOPSI.md) untuk memilih dan menerapkan bagian yang diinginkan secara aman tanpa menimpa berkas kredensial privat Anda.
 
-```sh
-opencode run --session ID_SESI "Lanjutkan penjelasan tadi."
-```
+## Aturan bahasa
 
-Riwayat dan resume dikelola OpenCode. Catatan baru ditulis ke folder bila Anda memintanya atau menyepakatinya sebagai hasil pekerjaan. `AGENTS.md`, skill, serta workflow pilihan proyek berlaku di ruang kerja itu. Tanpa workflow khusus, Anda bisa langsung bekerja.
+- Percakapan, pertanyaan, rencana, dan laporan yang ditujukan kepada pengguna menggunakan **Bahasa Indonesia**.
+- Pengidentifikasi kode, komentar teknis dalam kode, pesan commit Git, dan prompt penugasan pekerja menggunakan **Bahasa Inggris**.
+- Dokumentasi yang sudah ada di proyek tetap mempertahankan bahasa aslinya.
 
-## Memilih cara kerja di proyek
+## Lisensi
 
-| Jika Anda ingin… | Contoh yang diketik di OpenCode |
-|---|---|
-| Meminta saran urutan tiket | `@ticket-orchestrator Urutkan tiket A dan B; beri saran saja.` Anda mendapat rencana di chat. Pemilihan model pekerja tidak mengganti model percakapan atau memulai pekerja. |
-| Menjalankan proses latar belakang atau subagen di terminal persisten | `@herdr-core Jalankan server dev di terminal latar belakang dan beri tahu saya bila ada galat.` Sarana netral lewat `hc`; tidak bergantung pada workflow proyek. Anda tetap memilih cara kerja dan skill implementasi untuk proyek Anda. |
-| Memeriksa kesiapan rilis | `@deploy Periksa kesiapan staging dari runbook privat ~/panduan/rilis.md; cukup rencana lokal.` Ganti path contoh dengan runbook Anda. Membaca server, merilis, dan menjalankan migrasi memerlukan persetujuan sesuai target dan dampaknya. |
-| Mengaudit tanpa mengedit | `/codebase-audit Telusuri pemanggil komponen pembayaran` atau `/modern-web-audit Periksa fokus dialog konfirmasi`. Untuk pencarian dan pengambilan panduan Modern Web lewat CLI lokal, sediakan **Node.js 22 atau lebih baru**. Perintah audit memindahkan sesi ke agen `audit-only` yang hanya membaca; untuk melanjutkan dengan perubahan, pilih agen lain, misalnya Build. |
-| Memperbaiki panduan proyek | `/project-agents Usulkan tambahan perintah tes untuk AGENTS.md`. Tinjau diff di chat; penerapan adalah langkah terpisah. `/init` bawaan tetap tersedia. |
-
-## Plugin dan data yang tersimpan
-
-- [Ponytail](plugins/ponytail/README.md) ditemukan dari `plugins/`; level awal `full` untuk pekerjaan teknis. Pilihan lewat `/ponytail` bertahan lintas folder dan sesi; ia disimpan di berkas `.ponytail-active` pada direktori konfigurasi, yang diabaikan Git.
-- [TokenEconomizer](plugins/tokeneconomizer/README.md) juga ditemukan dari `plugins/`. Dispatcher memerlukan Python 3.10+ di `PATH` layanan. Di semua folder, bawaan paket untuk OpenCode adalah `microskills=envfacts` dan `loopguard=off`: fakta lokal tetap tersedia tanpa model pembantu. Pilihan eksplisit pemilik tetap berlaku. **TE dapat menyimpan salinan lokal teks pengguna, masukan dan hasil alat, termasuk di ruang nonkerja**, terpisah dari riwayat OpenCode. Arsip per sesi ada di `${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}/opencode-sessions/`; status dan fakta per lokasi ada di `repos/` di bawah direktori yang sama. Bila Anda sudah memakai TokenEconomizer di host lain dan `config.json` bersamanya mengatur `microskills` atau `loopguard`, nilai itu mengalahkan bawaan OpenCode; periksa dengan `"${TOKENECONOMIZER_HOME:-$HOME/.tokeneconomizer}/bin/te" --host opencode config show` setelah giliran pertama. Lihat cara memeriksa setelan efektif di README plugin.
-- [Plannotator 0.29.19](https://github.com/backnotprop/plannotator/releases/tag/v0.29.19) dideklarasikan di `opencode.json`. Pilih **Plan** bawaan untuk meninjau rencana; `submit_plan` membuka tinjauan di peramban. Mode `plan-agent` memakai agen Plan bawaan; agen perencana buatan Anda sendiri dapat ditambahkan lewat opsi `planningAgents` plugin. Tinjauan rencana dapat berjalan dengan runtime tertanam; anotasi berkas dan tinjauan diff lewat perintah `/plannotator-*` yang memakai CLI memerlukan executable `plannotator` tersendiri di `PATH` layanan. Rencana yang disimpan Plannotator merupakan data lokal tersendiri. Persetujuan rencana tidak memberikan izin otomatis untuk tindakan eksternal.
-
-Tidak perlu mendaftarkan Ponytail atau TokenEconomizer lagi di `plugins` dalam JSON. `opencode plugin list` membantu menemukan plugin beserta sumbernya; keberhasilan sebuah fitur diperiksa dari hasilnya, misalnya terbukanya tinjauan dan kembalinya umpan balik.
-
-## Prasyarat empat MCP
-
-| Fitur | Untuk memakainya |
-|---|---|
-| **GitHub** | Endpoint resmi GitHub memakai `GITHUB_PERSONAL_ACCESS_TOKEN` **milik Anda** melalui [referensi environment](https://github.com/github/github-mcp-server/blob/main/docs/installation-guides/install-opencode.md). Sediakan token dengan hak sesuai kebutuhan lewat pengelola rahasia Anda ke proses layanan OpenCode; paket tidak memuat nilainya. Login ke penyedia model atau ke Git saja tidak membuktikan akses MCP. |
-| **Context7** | Perlu jaringan dan login akun sendiri ke [endpoint OAuth Context7](https://context7.com/docs/resources/all-clients#oauth-authentication). Bila perlu autentikasi, buka `/mcps`, pilih `context7`, lalu masuk lewat peramban. |
-| **Codebase Memory** | Sediakan executable sistem [`codebase-memory-mcp` 0.10.8](https://github.com/DeusData/codebase-memory-mcp/releases/tag/v0.10.8) di `PATH` layanan. Cocokkan `codebase-memory-mcp --version`; untuk menelusuri simbol, proyeknya juga harus sudah diindeks. |
-| **Playwright** | Perlu Node.js 20+, `npx`, dan Chromium beserta pustaka Linux-nya. Deklarasi memakai [`@playwright/mcp@0.0.86`](https://github.com/microsoft/playwright-mcp/tree/v0.0.86), tanpa profil browser pribadi. Untuk mengambil Chromium yang cocok dengan pin ini: `npx -y playwright@1.66.0-alpha-2026-11-18 install chromium`. |
-
-Paket npm yang disematkan perlu tersedia di cache atau dapat diunduh saat pertama dipakai. Dari **folder yang akan digunakan**, periksa `/mcps` atau `opencode mcp list`: `connected` berarti terkoneksi di lokasi itu, `needs authentication` menunggu login, `failed` berarti koneksi gagal, dan `disabled` berarti dinonaktifkan. Daftar layanan bukan bukti hak atas repo atau bahwa browser sudah bisa dibuka. Setelan proyek bisa berbeda; jangan membagikan pesan kesalahan mentah dari instalasi pribadi.
-
-Baseline: **OpenCode 2.4.4 di Linux**. Dalam uji dengan cache terisi, data sintetis dan jaringan loopback, kedua MCP lokal terhubung, umpan balik Plannotator kembali ke sesi Plan, dan dua layanan jarak jauh berstatus `failed` tanpa jaringan. Akun dan kuota Anda hanya dapat diverifikasi di instalasi Anda sendiri.
+Repositori ini dilisensikan di bawah lisensi MIT. Lihat berkas [LICENSE](plugins/ponytail/LICENSE) untuk detail lisensi komponen terkait.
