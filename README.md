@@ -6,7 +6,7 @@ Lima komponen utama mengendalikan perilaku agen, batasan keamanan, dan alur ekse
 
 - [AGENTS.md](AGENTS.md) menetapkan batas wewenang teknis, kepemilikan keputusan oleh manusia, aturan mode perencanaan (*planning mode*), batasan penambahan dependensi, dan komunikasi bilingual.
 - [opencode.json](opencode.json) mengatur deklarasi server MCP, plugin Plannotator, serta konfigurasi agen `planner` primer dengan pembatasan izin baca-saja (*read-only*).
-- `plugins/` memuat plugin lokal yang dimuat otomatis oleh OpenCode: audit baca-saja, Ponytail (*minimal-diff*), dan TokenEconomizer (arsip sesi dan fakta lokal).
+- `plugins/` memuat plugin lokal yang dimuat otomatis oleh OpenCode: agen `audit-only` (riset lengkap tanpa mengubah apa pun), Ponytail (*minimal-diff*), dan TokenEconomizer (arsip sesi dan fakta lokal).
 - `skills/` menyediakan katalog skill untuk orkestrasi tiket, terminal persisten Herdr, graf kode, ekstensi Chrome, panduan web modern, dan manajemen rilis/deploy.
 - [ADOPSI.md](ADOPSI.md) dan [adopsi.py](adopsi.py) menyediakan utilitas perbandingan dan adopsi selektif berbasis pertukaran inode atomik di Linux untuk instalasi lama tanpa menimpa konfigurasi privat.
 
@@ -15,7 +15,7 @@ Lima komponen utama mengendalikan perilaku agen, batasan keamanan, dan alur ekse
 Sesuai panduan di `AGENTS.md`:
 - Persetujuan eksplisit berlingkup (*scoped approval*) diwajibkan sebelum melakukan commit lokal (di luar rencana yang telah disetujui), push Git, mutasi issue atau PR, rilis/deploy, migrasi basis data produksi, operasi data yang destruktif, atau tindakan yang menimbulkan biaya tambahan.
 - Berkas rahasia, kredensial, token, berkas `.env`, dan kunci SSH tidak boleh dihapus atau ditimpa.
-- Uji coba dibatasi maksimal 2 pekerja tes lokal konkuren across proses induk dan pekerja.
+- Uji coba dibatasi maksimal 2 pekerja tes lokal konkuren lintas proses induk dan pekerja.
 - Pada mode perencanaan (*planning mode*), agen perencana tidak diizinkan menyunting berkas, menulis berkas, atau menjalankan perintah shell. Seluruh rencana diajukan ke Plannotator untuk ditinjau oleh pengguna.
 
 ## Perintah
@@ -34,7 +34,7 @@ Mengaudit kode antarmuka klien (HTML, CSS, dan JavaScript) menggunakan korpus lo
 - Memeriksa skrip modal/dialog khusus terhadap kapabilitas bawaan web seperti elemen native `<dialog>` dan Popover API.
 - Memeriksa peretasan tata letak terhadap CSS modern (Subgrid, Container Queries `@container`, `:has()`, dan `light-dark()`).
 - Memeriksa validasi form kustom terhadap `:user-invalid` dan kontrol form native.
-- Berjalan sepenuhnya secara lokal dengan `DISABLE_TELEMETRY=1` dan tidak mengubah berkas proyek selama audit.
+- Panduan dibaca dari korpus lokal dengan `DISABLE_TELEMETRY=1`, dan audit tidak mengubah berkas proyek.
 
 ### `/project-agents [lingkup]`
 Menelaah konfigurasi proyek, manifest dependensi, dan perintah aktif, lalu menyusun usulan penambahan instruksi ke `AGENTS.md` proyek.
@@ -60,6 +60,22 @@ Konfigurasi di `opencode.json` menyelaraskan alur kerja perencanaan terstruktur 
 2. **Agen `planner` primer** disetel dengan izin baca-saja ketat (`edit: deny`, `write: deny`, `shell: deny`). Agen ini bertugas membaca, meneliti kode, berdiskusi, dan menyusun rencana tindakan.
 3. Saat rencana sudah matang, agen memanggil `submit_plan` untuk membuka tinjauan rencana visual di peramban pengguna.
 4. Setelah pengguna menyetujui rencana (*Approve*), Plannotator secara otomatis mengoper kendali sesi ke agen pelaksana (*build agent*) untuk langsung mengeksekusi implementasi sesuai cakupan rencana yang telah disepakati.
+
+## Agen `audit-only`
+
+Perintah `/codebase-audit`, `/modern-web-audit`, dan `/project-agents` memindahkan sesi ke agen utama `audit-only`. Agen ini memakai alat riset yang sama dengan Build (web, MCP, skill, graf kode), tetapi tidak boleh mengubah apa pun:
+
+| Status | Alat |
+| :--- | :--- |
+| Diizinkan | Baca berkas (`read`, `glob`, `grep`), skill, `webfetch` dan `websearch`, MCP baca (Context7, GitHub baca, Codebase Memory baca), peramban Playwright, dan pertanyaan kepada pengguna |
+| Minta konfirmasi | `shell`, setiap perintah |
+| Ditolak | `edit`/`write`/`patch`, subagen, Code Mode, alat tulis GitHub dan Codebase Memory, alat Playwright yang menjalankan kode atau mengunggah berkas (`browser_run_code_unsafe`, `browser_file_upload`, `browser_drop`), serta alat lain yang tidak dikenal |
+
+- Instruksi agen mewajibkan setiap temuan diverifikasi ke sumber, hasil perintah, atau halaman rujukan, dan setiap usulan perbaikan disertai dampaknya.
+- `shell` hanya dijaga oleh konfirmasi: perintah yang Anda setujui berjalan dengan wewenang penuh, jadi setujui hanya perintah baca.
+- Untuk melanjutkan dengan perubahan, pilih agen lain, misalnya Build.
+- Daftar izin ada di `plugins/audit-only/index.js` (`rules`). Alat baru ditolak sampai ditambahkan ke daftar itu.
+- Setelah plugin diperbarui, jalankan `/reload` di OpenCode atau mulai ulang OpenCode agar plugin baru termuat.
 
 ## Alur kerja tiket dan proses latar belakang
 
